@@ -1,4 +1,6 @@
-﻿using System;
+using System;
+using System.Drawing;
+using System.Linq;
 using System.Windows.Forms;
 
 namespace NoterAppGUI
@@ -10,7 +12,9 @@ namespace NoterAppGUI
         private Button btnCreate;
         private Button btnEdit;
         private Button btnDelete;
-        private Button btnRefresh;
+        private TextBox txtSearch;
+        private Label lblSearch;
+        private Label lblStatus;
 
         public MainForm()
         {
@@ -19,13 +23,32 @@ namespace NoterAppGUI
             LoadNotes();
         }
 
-        private void LoadNotes()
+        private void LoadNotes(string filter = "")
         {
             listBoxNotes.Items.Clear();
-            foreach (var note in noteManager.GetNotes())
+            var notes = noteManager.GetNotes()
+                .OrderByDescending(n => n.UpdatedAt ?? n.CreatedAt);
+
+            foreach (var note in notes)
             {
-                listBoxNotes.Items.Add(note);
+                if (string.IsNullOrEmpty(filter) ||
+                    note.Title.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    note.Content.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    listBoxNotes.Items.Add(note);
+                }
             }
+
+            UpdateStatus();
+        }
+
+        private void UpdateStatus()
+        {
+            int total = noteManager.GetNotes().Count;
+            int shown = listBoxNotes.Items.Count;
+            lblStatus.Text = total == shown
+                ? $"{total} note{(total != 1 ? "s" : "")}"
+                : $"Showing {shown} of {total} note{(total != 1 ? "s" : "")}";
         }
 
         private void BtnCreate_Click(object sender, EventArgs e)
@@ -34,7 +57,7 @@ namespace NoterAppGUI
             if (noteForm.ShowDialog() == DialogResult.OK)
             {
                 noteManager.AddNote(noteForm.Note);
-                LoadNotes();
+                LoadNotes(txtSearch.Text);
             }
         }
 
@@ -46,12 +69,13 @@ namespace NoterAppGUI
                 if (noteForm.ShowDialog() == DialogResult.OK)
                 {
                     noteManager.UpdateNote(noteForm.Note);
-                    LoadNotes();
+                    LoadNotes(txtSearch.Text);
                 }
             }
             else
             {
-                MessageBox.Show("Please select a note to edit.");
+                MessageBox.Show("Please select a note to edit.", "No Selection",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
         }
 
@@ -59,83 +83,184 @@ namespace NoterAppGUI
         {
             if (listBoxNotes.SelectedItem is Note selectedNote)
             {
-                var confirmResult = MessageBox.Show("Are you sure you want to delete this note?", "Confirm Delete", MessageBoxButtons.YesNo);
-                if (confirmResult == DialogResult.Yes)
+                var result = MessageBox.Show(
+                    $"Delete \"{selectedNote.Title}\"?",
+                    "Confirm Delete",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Warning);
+
+                if (result == DialogResult.Yes)
                 {
                     noteManager.DeleteNote(selectedNote.Id);
-                    LoadNotes();
+                    LoadNotes(txtSearch.Text);
                 }
             }
             else
             {
-                MessageBox.Show("Please select a note to delete.");
+                MessageBox.Show("Please select a note to delete.", "No Selection",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
         }
 
-        private void BtnRefresh_Click(object sender, EventArgs e)
+        private void ListBoxNotes_DoubleClick(object sender, EventArgs e)
         {
-            LoadNotes();
+            BtnEdit_Click(sender, e);
+        }
+
+        private void ListBoxNotes_DrawItem(object sender, DrawItemEventArgs e)
+        {
+            if (e.Index < 0) return;
+
+            var note = (Note)listBoxNotes.Items[e.Index];
+            bool selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
+
+            // Background
+            Color backColor = selected
+                ? Color.FromArgb(0, 120, 212)
+                : (e.Index % 2 == 0 ? Color.White : Color.FromArgb(248, 249, 252));
+            using (var backBrush = new SolidBrush(backColor))
+                e.Graphics.FillRectangle(backBrush, e.Bounds);
+
+            // Left accent bar
+            Color accentColor = selected ? Color.FromArgb(0, 80, 160) : Color.FromArgb(0, 120, 212);
+            using (var accentBrush = new SolidBrush(accentColor))
+                e.Graphics.FillRectangle(accentBrush, e.Bounds.X, e.Bounds.Y, 4, e.Bounds.Height);
+
+            // Bottom separator
+            if (!selected)
+                using (var sepPen = new Pen(Color.FromArgb(230, 230, 235)))
+                    e.Graphics.DrawLine(sepPen, e.Bounds.Left + 4, e.Bounds.Bottom - 1, e.Bounds.Right, e.Bounds.Bottom - 1);
+
+            // Date string (draw first to measure width)
+            var date = note.UpdatedAt ?? note.CreatedAt;
+            string dateStr = date.ToString("MMM d, yyyy");
+            using (var dateFont = new Font("Segoe UI", 8.5F))
+            {
+                Color dateColor = selected ? Color.FromArgb(180, 220, 255) : Color.Gray;
+                SizeF dateSize = e.Graphics.MeasureString(dateStr, dateFont);
+                float dateX = e.Bounds.Right - dateSize.Width - 12;
+                float dateY = e.Bounds.Y + (e.Bounds.Height - dateSize.Height) / 2f;
+                using (var dateBrush = new SolidBrush(dateColor))
+                    e.Graphics.DrawString(dateStr, dateFont, dateBrush, dateX, dateY);
+
+                // Title (bold, left side, doesn't overlap date)
+                using (var titleFont = new Font("Segoe UI", 9.5F, FontStyle.Regular))
+                {
+                    Color titleColor = selected ? Color.White : Color.FromArgb(30, 30, 30);
+                    var titleRect = new RectangleF(e.Bounds.X + 14, e.Bounds.Y + 4,
+                        dateX - e.Bounds.X - 20, e.Bounds.Height - 8);
+                    using (var titleBrush = new SolidBrush(titleColor))
+                    using (var sf = new StringFormat { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap })
+                        e.Graphics.DrawString(note.Title, titleFont, titleBrush, titleRect, sf);
+                }
+            }
+        }
+
+        private void TxtSearch_TextChanged(object sender, EventArgs e)
+        {
+            LoadNotes(txtSearch.Text);
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (keyData == (Keys.Control | Keys.N))
+            {
+                BtnCreate_Click(this, EventArgs.Empty);
+                return true;
+            }
+            if (keyData == (Keys.Control | Keys.E))
+            {
+                BtnEdit_Click(this, EventArgs.Empty);
+                return true;
+            }
+            if (keyData == Keys.Delete && listBoxNotes.Focused)
+            {
+                BtnDelete_Click(this, EventArgs.Empty);
+                return true;
+            }
+            return base.ProcessCmdKey(ref msg, keyData);
         }
 
         private void InitializeComponent()
         {
+            txtSearch = new TextBox();
+            lblSearch = new Label();
             listBoxNotes = new ListBox();
             btnCreate = new Button();
             btnEdit = new Button();
             btnDelete = new Button();
-            btnRefresh = new Button();
+            lblStatus = new Label();
             SuspendLayout();
-        
+
+            lblSearch.Text = "Search:";
+            lblSearch.Location = new Point(12, 15);
+            lblSearch.AutoSize = true;
+            lblSearch.Font = new Font("Segoe UI", 9F);
+
+            txtSearch.Location = new Point(68, 12);
+            txtSearch.Size = new Size(620, 26);
+            txtSearch.TabIndex = 0;
+            txtSearch.Font = new Font("Segoe UI", 9.5F);
+            txtSearch.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+            txtSearch.TextChanged += new EventHandler(TxtSearch_TextChanged);
+
             listBoxNotes.FormattingEnabled = true;
-            listBoxNotes.ItemHeight = 16;
-            listBoxNotes.Location = new System.Drawing.Point(12, 12);
-            listBoxNotes.Name = "listBoxNotes";
-            listBoxNotes.Size = new System.Drawing.Size(570, 292);
-            listBoxNotes.TabIndex = 0;
-    
-            btnCreate.Location = new System.Drawing.Point(12, 332);
-            btnCreate.Name = "btnCreate";
-            btnCreate.Size = new System.Drawing.Size(100, 30);
-            btnCreate.TabIndex = 1;
-            btnCreate.Text = "Create Note";
-            btnCreate.UseVisualStyleBackColor = true;
+            listBoxNotes.DrawMode = DrawMode.OwnerDrawFixed;
+            listBoxNotes.ItemHeight = 42;
+            listBoxNotes.Location = new Point(12, 48);
+            listBoxNotes.Size = new Size(676, 374);
+            listBoxNotes.TabIndex = 1;
+            listBoxNotes.Font = new Font("Segoe UI", 9.5F);
+            listBoxNotes.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom;
+            listBoxNotes.DoubleClick += new EventHandler(ListBoxNotes_DoubleClick);
+            listBoxNotes.DrawItem += new DrawItemEventHandler(ListBoxNotes_DrawItem);
+
+            lblStatus.Text = "0 notes";
+            lblStatus.Location = new Point(12, 438);
+            lblStatus.AutoSize = true;
+            lblStatus.Font = new Font("Segoe UI", 8.5F);
+            lblStatus.ForeColor = Color.Gray;
+            lblStatus.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
+
+            btnCreate.Location = new Point(202, 433);
+            btnCreate.Size = new Size(110, 32);
+            btnCreate.TabIndex = 2;
+            btnCreate.Text = "New Note";
+            btnCreate.Font = new Font("Segoe UI", 9F);
+            btnCreate.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
             btnCreate.Click += new EventHandler(BtnCreate_Click);
 
-            btnEdit.Location = new System.Drawing.Point(159, 332);
-            btnEdit.Name = "btnEdit";
-            btnEdit.Size = new System.Drawing.Size(100, 30);
-            btnEdit.TabIndex = 2;
+            btnEdit.Location = new Point(320, 433);
+            btnEdit.Size = new Size(110, 32);
+            btnEdit.TabIndex = 3;
             btnEdit.Text = "Edit Note";
-            btnEdit.UseVisualStyleBackColor = true;
+            btnEdit.Font = new Font("Segoe UI", 9F);
+            btnEdit.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
             btnEdit.Click += new EventHandler(BtnEdit_Click);
 
-            btnDelete.ForeColor = System.Drawing.Color.Red;
-            btnDelete.Location = new System.Drawing.Point(319, 332);
-            btnDelete.Name = "btnDelete";
-            btnDelete.Size = new System.Drawing.Size(100, 30);
-            btnDelete.TabIndex = 3;
+            btnDelete.ForeColor = Color.Red;
+            btnDelete.Location = new Point(438, 433);
+            btnDelete.Size = new Size(110, 32);
+            btnDelete.TabIndex = 4;
             btnDelete.Text = "Delete Note";
-            btnDelete.UseVisualStyleBackColor = true;
+            btnDelete.Font = new Font("Segoe UI", 9F);
+            btnDelete.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
             btnDelete.Click += new EventHandler(BtnDelete_Click);
-      
-            btnRefresh.Location = new System.Drawing.Point(468, 332);
-            btnRefresh.Name = "btnRefresh";
-            btnRefresh.Size = new System.Drawing.Size(100, 30);
-            btnRefresh.TabIndex = 4;
-            btnRefresh.Text = "Refresh";
-            btnRefresh.UseVisualStyleBackColor = true;
-            btnRefresh.Click += new EventHandler(BtnRefresh_Click);
-    
-            ClientSize = new System.Drawing.Size(594, 420);
+
+            ClientSize = new Size(700, 480);
+            MinimumSize = new Size(500, 380);
+            Controls.Add(lblSearch);
+            Controls.Add(txtSearch);
             Controls.Add(listBoxNotes);
+            Controls.Add(lblStatus);
             Controls.Add(btnCreate);
             Controls.Add(btnEdit);
             Controls.Add(btnDelete);
-            Controls.Add(btnRefresh);
+            Text = "NoterApp";
             Name = "MainForm";
+            StartPosition = FormStartPosition.CenterScreen;
             Load += new EventHandler(MainForm_Load);
             ResumeLayout(false);
-
         }
 
         private void MainForm_Load(object sender, EventArgs e) { }

@@ -1,18 +1,28 @@
-﻿using System.Collections.Generic;
+using System;
+using System.Collections.Generic;
 using System.IO;
-using System.Xml;
+using System.Windows.Forms;
 using Newtonsoft.Json;
 
 namespace NoterAppGUI
 {
     public class NoteManager
     {
-        private readonly List<Note> notes;
-        private const string FileName = "notes.json";
+        private List<Note> notes;
+        private readonly string filePath;
 
         public NoteManager()
         {
+            filePath = GetNotesFilePath();
             notes = LoadNotes();
+        }
+
+        private static string GetNotesFilePath()
+        {
+            string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            string appDir = Path.Combine(appData, "NoterApp");
+            Directory.CreateDirectory(appDir);
+            return Path.Combine(appDir, "notes.json");
         }
 
         public List<Note> GetNotes() => notes;
@@ -20,7 +30,7 @@ namespace NoterAppGUI
         public void AddNote(Note note)
         {
             note.Id = notes.Count > 0 ? notes[notes.Count - 1].Id + 1 : 1;
-            note.CreatedAt = System.DateTime.Now;
+            note.CreatedAt = DateTime.Now;
             notes.Add(note);
             SaveNotes();
         }
@@ -32,6 +42,7 @@ namespace NoterAppGUI
             {
                 note.Title = updatedNote.Title;
                 note.Content = updatedNote.Content;
+                note.UpdatedAt = DateTime.Now;
                 SaveNotes();
             }
         }
@@ -44,15 +55,31 @@ namespace NoterAppGUI
 
         public void SaveNotes()
         {
-            File.WriteAllText(FileName, JsonConvert.SerializeObject(notes, Newtonsoft.Json.Formatting.Indented));
+            try
+            {
+                File.WriteAllText(filePath, JsonConvert.SerializeObject(notes, Formatting.Indented));
+            }
+            catch (IOException ex)
+            {
+                MessageBox.Show($"Failed to save notes: {ex.Message}", "Save Error",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
 
         public List<Note> LoadNotes()
         {
-            if (File.Exists(FileName))
+            try
             {
-                var json = File.ReadAllText(FileName);
-                return JsonConvert.DeserializeObject<List<Note>>(json);
+                if (File.Exists(filePath))
+                {
+                    var json = File.ReadAllText(filePath);
+                    return JsonConvert.DeserializeObject<List<Note>>(json) ?? new List<Note>();
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Failed to load notes: {ex.Message}", "Load Error",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
             return new List<Note>();
         }

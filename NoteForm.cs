@@ -1,4 +1,5 @@
-﻿using System;
+using System;
+using System.Drawing;
 using System.Windows.Forms;
 
 namespace NoterAppGUI
@@ -11,26 +12,42 @@ namespace NoterAppGUI
         {
             InitializeComponent();
             Note = new Note();
-            AddEventHandlers();
+            Text = "New Note";
+            SetupPlaceholders();
         }
 
         public NoteForm(Note note) : this()
         {
             Note = note;
+            Text = "Edit Note";
             txtTitle.Text = note.Title;
+            txtTitle.ForeColor = Color.Black;
             txtContent.Text = note.Content;
+            txtContent.ForeColor = Color.Black;
         }
 
         private void BtnSave_Click(object sender, EventArgs e)
         {
-            Note.Title = txtTitle.Text;
-            Note.Content = txtContent.Text;
+            string title = GetRealText(txtTitle, "Enter title...");
+            string content = GetRealText(txtContent, "Enter your note here...");
 
-            MessageBox.Show("Do you want to save this note?");
+            if (string.IsNullOrWhiteSpace(title))
+            {
+                MessageBox.Show("Please enter a title for the note.", "Validation Error",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                txtTitle.Focus();
+                return;
+            }
 
+            Note.Title = title;
+            Note.Content = content;
             DialogResult = DialogResult.OK;
-
             Close();
+        }
+
+        private string GetRealText(TextBox box, string placeholder)
+        {
+            return box.Text == placeholder ? string.Empty : box.Text.Trim();
         }
 
         private void BtnCancel_Click(object sender, EventArgs e)
@@ -39,10 +56,28 @@ namespace NoterAppGUI
             Close();
         }
 
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (keyData == Keys.Escape)
+            {
+                BtnCancel_Click(this, EventArgs.Empty);
+                return true;
+            }
+            if (keyData == (Keys.Control | Keys.Enter))
+            {
+                BtnSave_Click(this, EventArgs.Empty);
+                return true;
+            }
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+
         private TextBox txtTitle;
         private TextBox txtContent;
         private Button btnSave;
         private Button btnCancel;
+        private Label lblTitle;
+        private Label lblContent;
+        private Label lblHint;
 
         private void InitializeComponent()
         {
@@ -50,88 +85,105 @@ namespace NoterAppGUI
             txtContent = new TextBox();
             btnSave = new Button();
             btnCancel = new Button();
+            lblTitle = new Label();
+            lblContent = new Label();
+            lblHint = new Label();
             SuspendLayout();
 
-            txtTitle.ForeColor = System.Drawing.Color.Gray;
-            txtTitle.Location = new System.Drawing.Point(20, 20);
-            txtTitle.Name = "txtTitle";
-            txtTitle.Size = new System.Drawing.Size(300, 22);
+            lblTitle.Text = "Title";
+            lblTitle.Location = new Point(20, 16);
+            lblTitle.AutoSize = true;
+            lblTitle.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+
+            txtTitle.Location = new Point(20, 36);
+            txtTitle.Size = new Size(400, 26);
             txtTitle.TabIndex = 0;
-            txtTitle.Text = "Enter Title";
+            txtTitle.Font = new Font("Segoe UI", 10F);
 
-            txtContent.ForeColor = System.Drawing.Color.Gray;
-            txtContent.Location = new System.Drawing.Point(20, 60);
+            lblContent.Text = "Content";
+            lblContent.Location = new Point(20, 78);
+            lblContent.AutoSize = true;
+            lblContent.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+
+            txtContent.Location = new Point(20, 98);
             txtContent.Multiline = true;
-            txtContent.Name = "txtContent";
-            txtContent.Size = new System.Drawing.Size(300, 150);
+            txtContent.ScrollBars = ScrollBars.Vertical;
+            txtContent.Size = new Size(400, 210);
             txtContent.TabIndex = 1;
-            txtContent.Text = "Enter Content";
+            txtContent.Font = new Font("Segoe UI", 10F);
+            txtContent.AcceptsReturn = true;
+            txtContent.AcceptsTab = true;
 
+            lblHint.Text = "Ctrl+Enter to save  ·  Esc to cancel";
+            lblHint.Location = new Point(20, 318);
+            lblHint.AutoSize = true;
+            lblHint.Font = new Font("Segoe UI", 8F);
+            lblHint.ForeColor = Color.Gray;
 
-            btnSave.ForeColor = System.Drawing.Color.Green;
-            btnSave.Location = new System.Drawing.Point(220, 225);
-            btnSave.Name = "btnSave";
-            btnSave.Size = new System.Drawing.Size(100, 30);
+            btnSave.BackColor = Color.FromArgb(0, 120, 212);
+            btnSave.ForeColor = Color.White;
+            btnSave.FlatStyle = FlatStyle.Flat;
+            btnSave.FlatAppearance.BorderSize = 0;
+            btnSave.Location = new Point(320, 346);
+            btnSave.Size = new Size(100, 32);
             btnSave.TabIndex = 2;
             btnSave.Text = "Save";
-            btnSave.UseVisualStyleBackColor = true;
+            btnSave.Font = new Font("Segoe UI", 9F);
             btnSave.Click += new EventHandler(BtnSave_Click);
 
-            btnCancel.ForeColor = System.Drawing.Color.Red;
-            btnCancel.Location = new System.Drawing.Point(110, 225);
-            btnCancel.Name = "btnCancel";
-            btnCancel.Size = new System.Drawing.Size(100, 30);
+            btnCancel.FlatStyle = FlatStyle.Flat;
+            btnCancel.Location = new Point(210, 346);
+            btnCancel.Size = new Size(100, 32);
             btnCancel.TabIndex = 3;
             btnCancel.Text = "Cancel";
-            btnCancel.UseVisualStyleBackColor = true;
+            btnCancel.Font = new Font("Segoe UI", 9F);
             btnCancel.Click += new EventHandler(BtnCancel_Click);
- 
-            AutoScaleDimensions = new System.Drawing.SizeF(8F, 16F);
+
+            AutoScaleDimensions = new SizeF(8F, 16F);
             AutoScaleMode = AutoScaleMode.Font;
-            ClientSize = new System.Drawing.Size(341, 296);
+            ClientSize = new Size(440, 396);
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = false;
+            MinimizeBox = false;
+            StartPosition = FormStartPosition.CenterParent;
+            Controls.Add(lblTitle);
             Controls.Add(txtTitle);
+            Controls.Add(lblContent);
             Controls.Add(txtContent);
+            Controls.Add(lblHint);
             Controls.Add(btnSave);
             Controls.Add(btnCancel);
             Name = "NoteForm";
-            Text = "Note Form";
+            Text = "New Note";
             ResumeLayout(false);
             PerformLayout();
         }
 
-        private void AddEventHandlers()
+        private void SetupPlaceholders()
         {
-            txtTitle.GotFocus += (sender, e) =>
-            {
-                if (txtTitle.Text == "Enter Title")
-                {
-                    txtTitle.Text = "";
-                    txtTitle.ForeColor = System.Drawing.Color.Black;
-                }
-            };
-            txtTitle.LostFocus += (sender, e) =>
-            {
-                if (string.IsNullOrWhiteSpace(txtTitle.Text))
-                {
-                    txtTitle.Text = "Enter Title";
-                    txtTitle.ForeColor = System.Drawing.Color.Gray;
-                }
-            };
+            SetupPlaceholder(txtTitle, "Enter title...");
+            SetupPlaceholder(txtContent, "Enter your note here...");
+        }
 
-            txtContent.GotFocus += (sender, e) =>
+        private void SetupPlaceholder(TextBox box, string placeholder)
+        {
+            box.Text = placeholder;
+            box.ForeColor = Color.Gray;
+
+            box.GotFocus += (s, e) =>
             {
-                if (txtContent.Text == "Enter Content")
+                if (box.Text == placeholder)
                 {
-                    txtContent.Text = "";
-                    txtContent.ForeColor = System.Drawing.Color.Black;
+                    box.Text = "";
+                    box.ForeColor = Color.Black;
                 }
             };
-            txtContent.LostFocus += (sender, e) =>
+            box.LostFocus += (s, e) =>
             {
-                if (string.IsNullOrWhiteSpace(txtContent.Text))
+                if (string.IsNullOrWhiteSpace(box.Text))
                 {
-                    txtContent.Text = "Enter Content";
-                    txtContent.ForeColor = System.Drawing.Color.Gray;
+                    box.Text = placeholder;
+                    box.ForeColor = Color.Gray;
                 }
             };
         }

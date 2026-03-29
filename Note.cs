@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 
 namespace NoterAppGUI
 {
@@ -8,10 +8,12 @@ namespace NoterAppGUI
         public string Title { get; set; }
         public string Content { get; set; }
         public DateTime CreatedAt { get; set; }
+        public DateTime? UpdatedAt { get; set; }
 
         public override string ToString()
         {
-            return $"{Id}: {Title}";
+            var date = UpdatedAt ?? CreatedAt;
+            return $"{Title}   [{date:MMM d, yyyy}]";
         }
     }
 }
